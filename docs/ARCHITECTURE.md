@@ -1,6 +1,6 @@
 # Architektur und technische Grenzen
 
-Stand: **10.12.2026 · Anwendung 0.3.0**.
+Stand: **10.12.2026 · Anwendung 0.4.0**.
 
 ## Komponenten
 
@@ -67,3 +67,7 @@ Browserprüfungen `*.browser.mjs` verwenden eine separat eingerichtete Playwrigh
 Für Version 0.3.0 wurden Pegelberechnung, Audio-API, geschützte Dokumentation, Sound-Warteschlange, Gain-Schalter, Lautstärke/Stummschaltung, Audio-Lebenszyklus, Aufnahme und persönliche Wiedergabe geprüft. Chromium rendert dabei auch tatsächliche Audiodaten. Die verwendete Windows-WebKit-Umgebung unterstützt Web Audio nicht; dort lassen sich nur Oberfläche und Fehlermeldungen prüfen. Browseremulation und synthetischer Mikrofoneingang ersetzen keinen Test auf echten iPhones/Android-Geräten.
 
 Individuelle Deployment-Protokolle, Geheimnisse, Live-Daten, Testdatenbanken, Browserprofile und erzeugte Vorschauen gehören nicht ins Repository.
+
+## Pizzabestellung (0.4.0)
+
+Admin-Schalter `pizza-settings`, Spielerantwort `pizza-order`, Tabelle `pizza_orders` mit eigener Versionsnummer je Antwort. Der Wert `size=none` ist eine ausdrückliche Absage und erfüllt die Antwortpflicht; dabei wird der Wunschtext geleert. Die Pflicht wird im reduzierten Spielerzustand und bei Schreibaktionen unter dem Eventlock geprüft. Admins sind ausgenommen. Default aus; keine Änderungen an alten Tabellen beim Update.

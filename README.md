@@ -4,8 +4,10 @@
 
 Drei geheime Wörter, gewagte Vorträge, kritische Zwischenfragen und ein Publikum mit Bewertungsauftrag. „Mut zum Aluhut“ begleitet den Abend vom ersten Login bis zur Urkunde – mit einer automatisch wechselnden TV-Bühne und dem Smartphone als Fernbedienung.
 
-**Version 0.3.0 · Stand 10.12.2026**  
+**Version 0.4.0 · Stand 10.12.2026**  
 PHP · SQLite · Vanilla JavaScript · Nginx · Mobile First
+
+**Neu in 0.4.0:** Der Admin kann eine Pizza-Abfrage öffnen. Spieler müssen dann klein/groß und ihren Pizzawunsch oder „Ich möchte nichts bestellen“ auswählen und speichern. Danach geht die App weiter. Die Admin-Übersicht trennt Bestellungen, Absagen und fehlende Antworten. Änderungen im Profil sind bis zum Schließen möglich. Standardmäßig ist die Funktion ausgeschaltet; bestehende Konten und Spielstände bleiben bei einem Update erhalten. Ein Abend-/Komplettreset löscht die Antworten und schaltet die Funktion aus. Es wird nichts automatisch an einen Lieferdienst gesendet.
 
 [VPS-Neuinstallation](docs/INSTALLATION.md) · [Betrieb, Backups & Updates](docs/OPERATIONS.md) · [Architektur & Sicherheit](docs/ARCHITECTURE.md)
 

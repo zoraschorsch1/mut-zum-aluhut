@@ -1,6 +1,6 @@
 # Neuinstallation auf einem VPS
 
-Stand: **10.12.2026 · Anwendung 0.3.0**. Diese Anleitung richtet sich an einen **frischen Ubuntu-/Debian-VPS mit systemd**, Nginx und lokalem SQLite. Die Anwendung wird im Domain-Stamm betrieben, nicht in einem Unterverzeichnis. Die bestehenden Beispieldateien verwenden `/srv/vsta`; der PDF-Koordinator setzt diese Pfade voraus.
+Stand: **10.12.2026 · Anwendung 0.4.0**. Diese Anleitung richtet sich an einen **frischen Ubuntu-/Debian-VPS mit systemd**, Nginx und lokalem SQLite. Die Anwendung wird im Domain-Stamm betrieben, nicht in einem Unterverzeichnis. Die bestehenden Beispieldateien verwenden `/srv/vsta`; der PDF-Koordinator setzt diese Pfade voraus.
 
 Die folgenden Befehle verändern einen Server. Auf einer bereits betriebenen Instanz stattdessen [Betrieb und Updates](OPERATIONS.md) lesen. Für die Beispiele `party.example.org` und `admin@example.org` durch die eigenen Werte ersetzen. Einen SSH-Zugang mit `sudo` voraussetzen und eine zweite funktionierende SSH-Sitzung offenhalten, wenn Firewall-/SSH-Einstellungen geändert werden.
 

@@ -11,6 +11,7 @@ require_once __DIR__ . '/presentations.php';
 require_once __DIR__ . '/questions.php';
 require_once __DIR__ . '/sounds.php';
 require_once __DIR__ . '/recordings.php';
+require_once __DIR__ . '/pizza.php';
 require_once __DIR__ . '/election.php';
 require_once __DIR__ . '/certificate.php';
 
@@ -36,6 +37,7 @@ $db->exec('CREATE TABLE IF NOT EXISTS pools (kind VARCHAR(16) PRIMARY KEY, terms
 $db->exec('CREATE TABLE IF NOT EXISTS ratings (reviewer_id VARCHAR(32) NOT NULL, target_id VARCHAR(32) NOT NULL, scores TEXT NULL, guesses TEXT NOT NULL, PRIMARY KEY (reviewer_id,target_id), FOREIGN KEY (reviewer_id) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (target_id) REFERENCES users(id) ON DELETE CASCADE)' . $suffix);
 $db->exec('CREATE TABLE IF NOT EXISTS attempts (bucket VARCHAR(64) PRIMARY KEY, hits INTEGER NOT NULL, since_time BIGINT NOT NULL)' . $suffix);
 if (!$mysql) $db->exec('CREATE INDEX IF NOT EXISTS attempts_since_time ON attempts (since_time)');
+$db->exec('CREATE TABLE IF NOT EXISTS pizza_orders (user_id VARCHAR(32) PRIMARY KEY,size VARCHAR(8) NOT NULL,wish VARCHAR(200) NOT NULL,revision INTEGER NOT NULL,updated_at BIGINT NOT NULL,FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)' . $suffix);
 $db->exec('CREATE TABLE IF NOT EXISTS settings (setting_key VARCHAR(40) PRIMARY KEY, setting_value TEXT NOT NULL)' . $suffix);
 $db->exec('CREATE TABLE IF NOT EXISTS test_talks (user_id VARCHAR(32) PRIMARY KEY, title VARCHAR(200) NOT NULL, content TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)' . $suffix);
 $db->exec("CREATE TABLE IF NOT EXISTS presentation_uploads (id VARCHAR(32) PRIMARY KEY,user_id VARCHAR(32) NOT NULL UNIQUE,format VARCHAR(8) NOT NULL,status VARCHAR(16) NOT NULL,bytes BIGINT NOT NULL,pages INTEGER NOT NULL DEFAULT 0,error TEXT NOT NULL,created_at BIGINT NOT NULL,FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)" . $suffix);
@@ -147,12 +149,13 @@ function fail(int $status, string $message): never
     echo encode(['error' => $message, 'sessionExpired' => (bool)($sessionExpired ?? false)]);
     exit;
 }
-function require_user(bool $admin = false, bool $allowPasswordChange = false, bool $allowMissingRecording = false): array
+function require_user(bool $admin = false, bool $allowPasswordChange = false, bool $allowMissingRecording = false, bool $allowMissingPizza = false): array
 {
     $user = current_user();
     if (!$user) fail(401, 'Bitte melde dich erneut an.');
     if ($admin && !$user['is_admin']) fail(403, 'Das darf nur der Admin.');
     if (!$allowPasswordChange && !empty($user['must_change_password'])) fail(403, 'Bitte ändere zuerst dein vorläufiges Kennwort.');
+    if (!$allowMissingPizza && !$allowPasswordChange) require_pizza($user);
     if (!$allowMissingRecording && !$allowPasswordChange) require_recording($user);
     return $user;
 }
@@ -216,6 +219,11 @@ function build_public_state(bool $stage = false): array
     if (!$user) return $out;
     if (!empty($user['must_change_password'])) {
         $out['me'] = ['id' => $user['id'], 'name' => $user['name'], 'admin' => false, 'passwordChangeRequired' => true];
+        return $out;
+    }
+    if (!$stage || !$user['is_admin']) $out['pizza'] = pizza_state($user);
+    if (pizza_required($user)) {
+        $out['me']=['id'=>$user['id'],'name'=>$user['name'],'admin'=>false,'pizzaRequired'=>true];
         return $out;
     }
     $out['recording'] = $user['is_admin'] ? null : player_recording($user['id']);

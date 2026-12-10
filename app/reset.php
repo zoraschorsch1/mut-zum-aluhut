@@ -4,6 +4,8 @@ declare(strict_types=1);
 /** Caller must hold the event write lock inside a transaction. */
 function reset_evening(bool $factoryReset): void
 {
+    query('DELETE FROM pizza_orders');
+    save_setting('pizza_enabled','0');
     query('DELETE FROM presentation_questions');
     query('DELETE FROM recording_phrase_choices');
     if ($factoryReset) {

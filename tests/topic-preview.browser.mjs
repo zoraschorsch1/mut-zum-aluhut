@@ -4,7 +4,7 @@ import {server,request} from './support.mjs';
 import {chromium,webkit,devices} from '../.runtime/browser-test/package/index.mjs';
 const password='Vorab Themen Test 2026!',pin='0427';
 const version=JSON.parse(await readFile('package.json','utf8')).version;
-assert.equal(version,'0.3.0');
+assert.equal(version,'0.4.0');
 const docs=await readFile('app/docs-content.php','utf8');assert.ok(docs.includes('Projektversion '+version));assert.ok(docs.includes('Dokumentationsstand 10.12.2026'));
 for(const [name,engine,device] of [['iphone',webkit,devices['iPhone 13']],['android',chromium,devices['Pixel 7']],['desktop',chromium,{viewport:{width:1280,height:900}}]]){
  const app=await server({seedPresentations:false}),browser=await engine.launch({headless:true,...(engine===chromium?{executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'}:{})});

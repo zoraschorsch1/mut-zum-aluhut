@@ -1,6 +1,6 @@
 # Betrieb, Updates und Wiederherstellung
 
-Stand: **10.12.2026 · Anwendung 0.3.0**. Die Beispiele setzen `/srv/vsta` und Benutzer `vsta` voraus.
+Stand: **10.12.2026 · Anwendung 0.4.0**. Die Beispiele setzen `/srv/vsta` und Benutzer `vsta` voraus.
 
 ## Backups
 
@@ -66,3 +66,7 @@ Nur den gewünschten Befehl ausführen. Die jeweilige Bestätigung wird interakt
 - Technische Admins können alle Adminfunktionen bedienen. SSH-Zugang getrennt halten, weil er die letzte Wiederherstellungsmöglichkeit ist.
 
 Ein Push auf GitHub aktualisiert eine produktive Instanz nicht automatisch.
+
+## Update auf 0.4.0
+
+Die Pizza-Funktion ergänzt ausschließlich die neue Tabelle `pizza_orders`; vorhandene Tabelleninhalte werden nicht migriert oder gelöscht. Ohne `settings.pizza_enabled=1` bleibt sie ausgeschaltet. Beim ersten Update ist kein Reset erforderlich. Bestehende Konten, Wörter, Spielstände, Audio-BLOBs und Präsentationsdateien beibehalten. Vorher sichern und die Übernahme prüfen.

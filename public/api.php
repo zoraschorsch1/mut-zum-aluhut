@@ -118,6 +118,9 @@ try {
         if (mb_strtoupper($text('confirmation', 80), 'UTF-8') !== $confirmation) fail(422, 'Bitte gib ' . $confirmation . ' ein.');
         if (!valid_login_password($input['password'] ?? null, $preparedUser['password_hash'])) fail(403, 'Das Admin-Kennwort stimmt nicht.');
         if ($action === 'factory-reset' && !local_setup_allowed() && !valid_setup_token($input['setupToken'] ?? null)) fail(403, 'Bitte bestätige den Einrichtungsschlüssel. Er wird nach dem Reset für den neuen Admin-Zugang benötigt.');
+    } elseif ($action === 'pizza-order') {
+        $user=require_user(false,false,true,true);
+        limit_requests([[rate_bucket('pizza-order',$user['id']),30,60]]);
     } elseif ($action === 'recording-phrase') {
         $user=require_user(false,false,true);
         limit_requests([[rate_bucket('phrase-choice',$user['id']),60,60]]);
@@ -136,10 +139,17 @@ try {
     $event = current_event();
     $auditActorId = current_user()['id'] ?? null;
     $electionUser = current_user();
-    if ($electionUser && !in_array($action,['login','register','setup','logout','change-password','recording-phrase'],true)) require_recording($electionUser);
-    if ($electionUser && !in_array($action,['login','logout','change-password','election-vote','recording-phrase'],true)) require_election_clear($electionUser);
+    if ($electionUser && !in_array($action,['login','register','setup','logout','change-password','pizza-order'],true)) require_pizza($electionUser);
+    if ($electionUser && !in_array($action,['login','register','setup','logout','change-password','recording-phrase','pizza-order'],true)) require_recording($electionUser);
+    if ($electionUser && !in_array($action,['login','logout','change-password','election-vote','recording-phrase','pizza-order'],true)) require_election_clear($electionUser);
 
     switch ($action) {
+        case 'pizza-settings':
+            set_pizza_enabled($input);
+            break;
+        case 'pizza-order':
+            save_pizza_order($input);
+            break;
         case 'recording-phrase':
             choose_recording_phrase($input);
             break;
@@ -440,7 +450,7 @@ try {
     record_presence(true);
     $auditGeneration = (int)current_event()['generation'];
     $db->commit();
-    if (in_array($action, ['recording-phrases', 'recording-enabled', 'recording-delete', 'sound-enabled', 'sound-delete', 'admin-role', 'bingo-settings', 'question-settings', 'question-rules', 'election-start', 'election-close', 'election-eligibility', 'certificate-settings', 'setup', 'registration', 'registration-pin', 'presentation-access', 'present', 'reveal', 'ceremony-step', 'ceremony-focus', 'ceremony-finish', 'pools', 'delete-user', 'reset', 'factory-reset', 'test-evening', 'reset-user-password'], true)) {
+    if (in_array($action, ['pizza-settings', 'recording-phrases', 'recording-enabled', 'recording-delete', 'sound-enabled', 'sound-delete', 'admin-role', 'bingo-settings', 'question-settings', 'question-rules', 'election-start', 'election-close', 'election-eligibility', 'certificate-settings', 'setup', 'registration', 'registration-pin', 'presentation-access', 'present', 'reveal', 'ceremony-step', 'ceremony-focus', 'ceremony-finish', 'pools', 'delete-user', 'reset', 'factory-reset', 'test-evening', 'reset-user-password'], true)) {
         audit_admin_action($action, $auditActorId ?? ($id ?? null), $auditGeneration);
     }
     touch_session();

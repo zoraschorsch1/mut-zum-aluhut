@@ -305,11 +305,55 @@ function bingo() {
     <div class="bingo-board">${state.me.bingo.map((term, i) => `<button class="bingo-cell ${state.me.marked.includes(i) ? 'marked' : ''} ${wins.has(i) ? 'winner' : ''}" data-bingo="${i}" aria-pressed="${state.me.marked.includes(i)}" ${state.event.revealed ? 'disabled' : ''}><span>${e(term)}</span>${state.me.marked.includes(i) ? icon('check') : '<span class="cell-dot"></span>'}</button>`).join('')}</div>
     <aside class="note">${icon('grid')}<p>Eine Karte für den ganzen Abend. Noch einmal tippen entfernt die Markierung. Dein Fortschritt wird sofort gespeichert.</p></aside>${state.event.revealed ? '<div class="notice">Der Abend ist abgeschlossen. Deine Karte bleibt zum Nachschauen erhalten.</div>' : ''}`;
 }
+function pizzaForm(required=false) {
+  const order=state.pizza?.order;
+  return `<section class="card pizza-card" aria-labelledby="pizza-title">
+    <div class="pizza-kicker"><span class="eyebrow">SONDERAUFTRAG · ABENDVERSORGUNG</span>${badge(required?'Dein Wunsch fehlt noch':'Bestellung offen','green')}</div>
+    <div class="pizza-heading"><div><h1 id="pizza-title">Erst die Pizza.<br><em>Dann die Theorie.</em></h1><p>${required?`Hey ${e(state.me.name)}, bevor es weitergeht: Welche Pizza darf es für dich sein?`:'Du kannst deine Bestellung ändern, solange die Zentrale die Bestellphase offen hält.'}</p></div><div class="pizza-seal" aria-hidden="true">PIZZA<br><span>STATT PANIK</span></div></div>
+    <form id="pizza-order-form" data-revision="${order?.revision||0}">
+      <fieldset class="pizza-sizes"><legend>01 · Möchtest du mitbestellen?</legend>
+        <label><input type="radio" name="size" value="small" required ${order?.size==='small'?'checked':''}><span><strong>Klein</strong><small>Für den kleinen Hunger</small></span></label>
+        <label><input type="radio" name="size" value="large" required ${order?.size==='large'?'checked':''}><span><strong>Groß</strong><small>Für große Theorien</small></span></label>
+        <label class="pizza-none"><input type="radio" name="size" value="none" required ${order?.size==='none'?'checked':''}><span><strong>Ich möchte nichts bestellen</strong><small>Auch das zählt als Antwort.</small></span></label>
+      </fieldset>
+      <label class="pizza-wish" ${order?.size==='none'?'hidden':''}>02 · Welche Pizza möchtest du?<input name="wish" maxlength="200" ${order?.size==='none'?'disabled':'required'} value="${e(order?.wish||'')}" placeholder="Zum Beispiel: Margherita, extra Käse" autocomplete="off"><span class="muted">Sorte und Sonderwünsche · maximal 200 Zeichen</span></label>
+      <button class="primary full" type="submit">${order?'Antwort aktualisieren':'Antwort speichern & weiter'}</button>
+    </form><p class="pizza-footnote">Dein Wunsch geht an die Zentrale. Hier wird nichts bezahlt oder automatisch beim Lieferdienst bestellt.</p>
+  </section>`;
+}
+root.addEventListener('change',event=>{
+  if(!event.target.matches('#pizza-order-form [name=size]'))return;
+  const form=event.target.form,none=event.target.value==='none',wish=form.elements.wish;
+  wish.disabled=none;wish.required=!none;wish.closest('.pizza-wish').hidden=none;
+});
+function pizzaProfile(){
+  if(state.pizza?.enabled)return pizzaForm();
+  const order=state.pizza?.order;
+  return order?`<section class="card"><p class="eyebrow">DEINE PIZZABESTELLUNG</p><h2>${order.size==='none'?'Ich möchte nichts bestellen':`${order.size==='large'?'Groß':'Klein'} · ${e(order.wish)}`}</h2><p class="muted">Gespeichert. Die Bestellphase ist geschlossen.</p></section>`:'';
+}
+function pizzaAdmin(){
+  const pizza=state.pizza,people=pizza?.people||[],answered=people.filter(p=>p.order),ordered=answered.filter(p=>p.order.size!=='none'),declined=answered.filter(p=>p.order.size==='none'),pending=people.filter(p=>!p.order);
+  return `<section class="card pizza-admin" aria-labelledby="pizza-admin-title"><div class="section-heading"><div><p class="eyebrow">VERSORGUNGSZENTRALE</p><h2 id="pizza-admin-title">Pizza bestellen.</h2></div><button type="button" class="pizza-switch ${pizza?.enabled?'is-on':''}" data-pizza-enabled aria-pressed="${!!pizza?.enabled}"><span aria-hidden="true"></span>Bestellphase ${pizza?.enabled?'an':'aus'}</button></div>
+    <p>${pizza?.enabled?'Spieler müssen nach der Anmeldung antworten: Pizza auswählen oder „Ich möchte nichts bestellen“. Danach geht die App normal weiter.':'Aktiviere die Bestellphase, um alle Spieler nach ihrem Pizzawunsch zu fragen.'}</p>
+    <div class="pizza-stats"><div><strong>${answered.length}<small> / ${people.length}</small></strong><span>Antworten</span></div><div><strong>${pending.length}</strong><span>Antworten fehlen</span></div><div><strong>${ordered.filter(p=>p.order.size==='large').length} / ${ordered.filter(p=>p.order.size==='small').length}</strong><span>Groß / Klein</span></div></div>
+    <p class="pizza-totals"><strong>${ordered.length} Pizzen</strong> · ${declined.length} möchten nichts bestellen</p>
+    ${pending.length?`<aside class="notice"><strong>Noch offen:</strong> ${pending.map(p=>e(p.name)).join(', ')}</aside>`:''}
+    <div class="pizza-order-list">${answered.length?answered.map(p=>`<div class="pizza-order-row"><strong>${e(p.name)}</strong><span class="badge">${p.order.size==='none'?'Keine Pizza':p.order.size==='large'?'Groß':'Klein'}</span><p>${p.order.size==='none'?'Möchte nichts bestellen.':e(p.order.wish)}</p></div>`).join(''):'<p class="muted">Noch keine Antworten. Sobald jemand speichert, erscheint die Antwort hier automatisch.</p>'}</div>
+    <p class="pizza-footnote">Ausschalten beendet die Pflichtabfrage und schließt Änderungen. Die Liste bleibt erhalten. Ein Abend-Reset leert sie. Admins und Demo-Konten werden nicht mitgezählt.</p>
+  </section>`;
+}
+root.addEventListener('click',async event=>{
+  const button=event.target.closest('[data-pizza-enabled]');if(!button||busy)return;
+  const enabled=!!state.pizza?.enabled;
+  button.disabled=true;button.textContent='Wird gespeichert …';
+  await mutate('pizza-settings',{enabled:!enabled,expectedEnabled:enabled,generation:state.event.generation},enabled?'Pizzabestellung geschlossen.':'Pizzabestellung geöffnet.');
+  if(button.isConnected){button.disabled=false;button.textContent=enabled?'Bestellphase an':'Bestellphase aus';}
+});
 function admin() {
   const active = activeTalk();
   const moderatorChosen = state.election?.status === 'complete' && !!state.election?.winner?.id && !!state.election?.winner?.name;
   return `${intro('HINTER DEN KULISSEN', 'Die Zentrale.', 'Du steuerst den Abend. Alle Handys bleiben auf dem gleichen Stand.')}
-    <div class="admin-stats"><div class="card"><strong>${state.participants.length}</strong><span>Gäste</span></div><div class="card"><strong>${state.participants.filter(p=>p.presented).length}</strong><span>Gestartete Vorträge</span></div></div>
+    ${pizzaAdmin()}<div class="admin-stats"><div class="card"><strong>${state.participants.length}</strong><span>Gäste</span></div><div class="card"><strong>${state.participants.filter(p=>p.presented).length}</strong><span>Gestartete Vorträge</span></div></div>
     <section class="card"><div class="section-heading"><h2>Registrierung</h2>${badge(state.event.registrationOpen ? 'Offen' : 'Geschlossen', state.event.registrationOpen ? 'green' : '')}</div><p>Neue Gäste brauchen Name, Kennwort und deinen vierstelligen Registrierungscode. Bestehende Zugänge funktionieren weiterhin ohne Code.</p><form id="registration-pin-form"><div class="section-heading"><h3>Registrierungscode</h3>${badge(state.adminSettings.registrationPinConfigured ? 'Code festgelegt' : 'Code fehlt')}</div><p>${state.adminSettings.registrationPinConfigured ? 'Der gespeicherte Code wird nicht angezeigt. Du kannst jederzeit einen neuen festlegen; er gilt sofort für neue Registrierungen.' : 'Lege zuerst einen Code fest und teile ihn mit deinen Gästen. Danach kannst du die Registrierung öffnen.'}</p><label>${state.adminSettings.registrationPinConfigured ? 'Neuer Code' : 'Vierstelliger Code'}<input name="registrationPin" type="text" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="off" required placeholder="4 Ziffern"></label><button class="primary full">Code speichern</button></form>${button(state.event.registrationOpen ? 'Registrierung schließen' : 'Registrierung öffnen', 'toggle-registration', 'secondary full registration-toggle', state.event.revealed || !state.adminSettings.registrationPinConfigured ? 'disabled' : '')}</section>
     ${electionAdmin()}${testEveningAdmin()}${presentationAccessAdmin()}${soundAdmin()}
     <section class="card"><div class="section-heading"><h2>Aktueller Vortrag</h2>${badge(state.event.revealed ? 'Beendet' : active ? 'Live' : 'Pause', active ? 'green' : '')}</div>${active ? `<div class="active-name">${icon('mic')}<strong>${e(active.name)}</strong></div>` : '<p>Aktuell steht niemand am Mikrofon.</p>'}<form id="present-form"><label>Wer ist als Nächstes dran?<select name="targetId" ${state.event.revealed || !moderatorChosen ? 'disabled' : ''} required><option value="">Person auswählen</option>${state.participants.filter(p=>p.isPresenter).map(p => `<option value="${p.id}" ${p.ready ? '' : 'disabled'}>${e(p.name)}${!p.ready ? ' · Profil/Upload fehlt' : ''}${p.presented ? ' · bereits gestartet' : ''}</option>`).join('')}</select></label><button class="primary full" ${state.event.revealed || !moderatorChosen || !state.participants.length ? 'disabled' : ''}>Vortrag starten</button></form>${!moderatorChosen && !state.event.revealed ? '<p class="notice" role="status">Zuerst die Moderatorwahl starten und abschließen. Auch eine laufende Stichwahl muss entschieden sein, bevor du einen Vortrag freigeben kannst.</p>' : ''}${active ? button('Vortrag beenden / Pause', 'pause', 'text-button full') : ''}<p class="muted">Alle gestarteten Vorträge bleiben bis zur Auflösung bewertbar. Nur Vortragende mit Titel, Beschreibung und fertiger Datei sind startbereit.</p><a class="stage-link" href="./#buehne" target="_blank" rel="noopener">Live-Präsentation auf TV / Bildschirm öffnen ↗</a></section><div data-live-panel>${livePanel(true)}</div>
@@ -439,6 +483,7 @@ function render() {
   syncOwnRecording(state);
   syncLandscape(state);
   if(syncVoiceScreen(state))return;
+  if(state.me?.pizzaRequired){root.innerHTML=`<div class="app-shell pizza-shell">${header()}<main class="shell">${pizzaForm(true)}</main></div>`;return;}
   const owner = state.me?.id || null;
   const p = state.me?.presentation;
   const unavailable = !p?.isPresenter || !state.event.uploadsOpen || p.uploadLocked || state.event.revealed || ['queued','processing'].includes(p.upload?.status);
@@ -455,7 +500,7 @@ function render() {
   if (state.me.admin && !['admin','pools','users','results'].includes(tab)) tab = 'admin';
   if (!state.me.admin && ['admin','pools','users'].includes(tab)) tab = 'home';
   const views = {home,profile,words,talks,bingo,admin,pools,users,results};
-  root.innerHTML = `<div class="app-shell ${state.me.admin ? 'admin-shell' : ''}">${header()}<main id="main" class="shell">${!state.me.admin && !(ownRemoteActive() || tab==='talks' && selectedId===state.me.id) ? `<div data-live-panel>${livePanel()}</div>` : ''}${(views[tab] || home)()}</main><footer class="page-footer">Aluhut sitzt? Dann kann nichts schiefgehen.<a class="docs-link" href="/docs">Hier geht’s zur Doku für Nerds</a></footer>${navigation()}</div>`;
+  root.innerHTML = `<div class="app-shell ${state.me.admin ? 'admin-shell' : ''}">${header()}<main id="main" class="shell">${!state.me.admin && !(ownRemoteActive() || tab==='talks' && selectedId===state.me.id) ? `<div data-live-panel>${livePanel()}</div>` : ''}${tab==='profile'&&!state.me.admin?pizzaProfile():''}${(views[tab] || home)()}</main><footer class="page-footer">Aluhut sitzt? Dann kann nichts schiefgehen.<a class="docs-link" href="/docs">Hier geht’s zur Doku für Nerds</a></footer>${navigation()}</div>`;
   document.querySelector('.app-shell')?.classList.toggle('remote-shell',ownRemoteActive());
   updateOwnRecordingControls();
   updateBingoSwitchButton();
@@ -630,6 +675,9 @@ root.addEventListener('submit', async event => {
   if(form.id==='question-rules-form'){
     await mutate('question-rules',{limit:Number(values.limit),requestCooldownSeconds:Number(values.requestCooldownSeconds),rejectionCooldownSeconds:Number(values.rejectionCooldownSeconds)},'Fragenregeln gespeichert. Sie gelten ab sofort.');return;
   }
+  if(form.id==='pizza-order-form'){
+    await mutate('pizza-order',{size:values.size,wish:values.wish,generation:state.event.generation,revision:Number(form.dataset.revision)},'Deine Pizza ist auf der Liste.',()=>{tab='home';});return;
+  }
   if(form.id==='certificate-settings-form'){
     await mutate('certificate-settings',values,'Der Name für das zweite Amt wurde gespeichert.');return;
   }
@@ -696,7 +744,7 @@ modal.addEventListener('submit', async event => {
 });
 window.addEventListener('beforeunload', event => { if(dirty) { event.preventDefault(); event.returnValue=''; } });
 async function refresh() {
-  if(busy || refreshing || document.hidden || modal.open) return;
+  if(busy || refreshing || document.hidden || (modal.open && state?.me?.admin)) return;
   refreshing=true;
   const revision=mutationRevision;
   try {
@@ -708,7 +756,9 @@ async function refresh() {
     const ceremonyChanged=next.ceremony?.revision!==state?.ceremony?.revision || next.event.generation!==state?.event.generation;
     if(ceremonyChanged)ceremonyKind=null;
     const electionChanged=next.election?.status!==state?.election?.status;
-    const forced=(state?.me && !next.me) || (!state?.event.revealed && next.event.revealed) || (electionChanged && !next.me?.admin) || (!!next.me?.recordingRequired!==!!state?.me?.recordingRequired) || (!!next.me?.admin!==!!state?.me?.admin) || next.event.generation!==state?.event.generation;
+    const pizzaChanged=!!next.me?.pizzaRequired!==!!state?.me?.pizzaRequired || (!next.me?.admin && next.pizza?.enabled!==state?.pizza?.enabled);
+    if(modal.open && !pizzaChanged)return;
+    const forced=pizzaChanged || (state?.me && !next.me) || (!state?.event.revealed && next.event.revealed) || (electionChanged && !next.me?.admin) || (!!next.me?.recordingRequired!==!!state?.me?.recordingRequired) || (!!next.me?.admin!==!!state?.me?.admin) || next.event.generation!==state?.event.generation;
     if(dirty && !forced && next.me?.id===state.me?.id) {
       state.event.profileEditingOpen=next.event.profileEditingOpen;
       state.event.uploadsOpen=next.event.uploadsOpen;
@@ -729,7 +779,8 @@ async function refresh() {
         dirty=false; poolDrafts={};
         if (!next.me) { authName=state.me?.name || ''; authStep=next.sessionExpired?'login':'name'; showWords=false; }
         if(next.me&&next.event.revealed) {tab='results';modal.close();}
-        if(electionChanged && next.me){modal.close();tab='home';selectedId=null;toast(next.election?.status==='voting'?'Die Moderatorwahl beginnt.':next.election?.winner?`${next.election.winner.name} übernimmt die Moderation.`:'Die Wahl wurde beendet.');}
+        if(pizzaChanged){modal.close();tab='home';toast(next.me?.pizzaRequired?'Die Pizzabestellung ist geöffnet. Dein Wunsch ist gefragt.':!next.pizza?.enabled?'Die Pizzabestellung ist geschlossen.':'Deine Bestellung ist gespeichert.');}
+        else if(electionChanged && next.me){modal.close();tab='home';selectedId=null;toast(next.election?.status==='voting'?'Die Moderatorwahl beginnt.':next.election?.winner?`${next.election.winner.name} übernimmt die Moderation.`:'Die Wahl wurde beendet.');}
         else toast(next.me?'Die Siegerehrung beginnt. Die Plätze werden gleich enthüllt.':next.sessionExpired?'Deine Sitzung ist abgelaufen. Melde dich einfach erneut an.':'Dein Zugang ist nicht mehr aktiv. Bitte melde dich erneut an.');
       }
       state=next; lastSnapshot=fingerprint; render();
@@ -1208,7 +1259,7 @@ function closeVoiceEditor(){
   voiceScreen.hidden=true;root.hidden=false;
 }
 function syncVoiceScreen(next){
-  const eligible=next.me&&!next.me.admin&&!next.questionAudio&&!next.me.passwordChangeRequired&&next.recordingPhrases?.enabled!==false;
+  const eligible=next.me&&!next.me.pizzaRequired&&!next.me.admin&&!next.questionAudio&&!next.me.passwordChangeRequired&&next.recordingPhrases?.enabled!==false;
   const owner=eligible?`${next.me.id}:${next.event.generation}`:'';
   const choice=next.recordingPhrases?.choice?.id||'',version=next.recording?.version||'';
   if(voiceOwner&&(voiceOwner!==owner||voiceChoice!==choice||voiceVersion!==version||voiceLimit!==(next.recordingPhrases?.maxSeconds||5))){const editing=voiceEditing;closeVoiceEditor();voiceEditing=editing&&owner===`${next.me?.id}:${next.event.generation}`;}
