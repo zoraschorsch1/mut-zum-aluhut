@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {server,request,finishCeremony} from './support.mjs';
+const password='Sichere Folien 2026!',registrationPin='0427';
+async function prepare(t){
+  const app=await server({seedPresentations:false});t.after(()=>app.close());
+  const admin=app.client(),speaker=app.client(),viewer=app.client();
+  await admin.call();await admin.call('setup',{name:'Zentrale',password});
+  await admin.call('registration-pin',{registrationPin});await admin.call('registration',{open:true});
+  for(const [c,name,isPresenter] of [[speaker,'Vortragender',true],[viewer,'Publikum',false]]){await c.call();await c.call('register',{name,password,registrationPin,isPresenter});}
+  app.fixture({action:'election-complete'});
+  return {app,admin,speaker,viewer};
+}
+async function upload(app,c,body='%PDF-1.4\nTest',format='pdf',headers={}){
+  return request(app.url+'/upload.php',{method:'POST',headers:{Cookie:c.cookie,'X-CSRF-Token':c.state.csrf,'Content-Type':'application/octet-stream','Content-Length':String(Buffer.byteLength(body)),'X-File-Type':format,...headers},body});
+}
+
+test('Migration: bestehende bewertete Vorträge können Profil/Datei ergänzen, bleiben aber Vortragende',async t=>{
+  const {app,admin,speaker}=await prepare(t);
+  app.fixture({action:'legacy-presented',id:speaker.state.me.id});await speaker.call();
+  assert.equal(speaker.state.me.presentation.locked,false);assert.equal(speaker.state.me.presentation.participationLocked,true);
+  await speaker.call('profile',{isPresenter:false,title:'',description:''},409);
+  await speaker.call('profile',{isPresenter:true,title:'Bestehender Vortrag',description:'Nach dem Update ergänzt.'});
+  assert.equal((await upload(app,speaker)).status,200);
+  app.fixture({action:'presentation-ready',id:speaker.state.me.id});await admin.call('present',{targetId:speaker.state.me.id});
+  await speaker.call('profile',{isPresenter:true,title:'Neu',description:'Geändert'});
+  assert.equal(speaker.state.me.presentation.locked,false);
+  assert.equal(speaker.state.me.presentation.uploadLocked,true);
+});
+test('Teilnahme: Publikum spielt mit, bekommt keine Wörter und kann nicht gestartet werden; Wechsel würfelt nicht neu',async t=>{
+  const {app,admin,speaker,viewer}=await prepare(t);
+  const invalid=app.client();await invalid.call();await invalid.call('register',{name:'Null-Teilnahme',password,registrationPin,isPresenter:null},422);
+  assert.equal(speaker.state.me.words.length,3);assert.deepEqual(viewer.state.me.words,[]);
+  await admin.call('present',{targetId:viewer.state.me.id},409);
+  await viewer.call('profile',{isPresenter:true,title:'Theorie',description:'Beschreibung'});
+  const words=viewer.state.me.words;assert.equal(words.length,3);
+  await viewer.call('profile',{isPresenter:false,title:'',description:''});assert.deepEqual(viewer.state.me.words,[]);
+  await viewer.call('profile',{isPresenter:true,title:'Wieder da',description:'Beschreibung'});assert.deepEqual(viewer.state.me.words,words);
+  await viewer.call('profile',{isPresenter:false,title:'',description:''});
+  app.fixture({action:'presentation-ready',id:speaker.state.me.id});await admin.call('present',{targetId:speaker.state.me.id});
+  await viewer.call('rate',{targetId:speaker.state.me.id,scores:[10,0,7],guesses:speaker.state.me.words});
+  await viewer.call('bingo',{index:0,marked:true});
+  await speaker.call('rate',{targetId:speaker.state.me.id,scores:[10,10,10],guesses:['','','']},403);
+  await admin.call('reveal',{confirmation:'AUFLÖSEN'});await finishCeremony(admin);await viewer.call();
+  const result=viewer.state.results.find(p=>p.id===viewer.state.me.id);assert.equal(result.hits,3);assert.equal(result.average,null);
+});
+test('Profil und Upload: Startpflicht, Rollen, CSRF, Dateitypen und Dateiaustausch nach Pause',async t=>{
+  const {app,admin,speaker,viewer}=await prepare(t);
+  await admin.call('present',{targetId:speaker.state.me.id},409);
+  await speaker.call('profile',{isPresenter:'yes',title:'',description:''},422);
+  await speaker.call('profile',{isPresenter:true,title:'x'.repeat(141),description:''},422);
+  await speaker.call('profile',{isPresenter:true,title:'<script>test</script>',description:'Meine Theorie'});
+  assert.equal((await upload(app,viewer)).status,409);
+  assert.equal((await upload(app,admin)).status,403);
+  assert.equal((await upload(app,speaker,'not a pdf')).status,422);
+  assert.equal((await upload(app,speaker,undefined,'exe')).status,422);
+  assert.equal((await upload(app,speaker,undefined,'pdf',{'X-CSRF-Token':'wrong'})).status,403);
+  assert.equal((await upload(app,speaker,undefined,'pdf',{'Sec-Fetch-Site':'cross-site'})).status,403);
+  assert.equal((await upload(app,speaker)).status,200);
+  await speaker.call();assert.equal(speaker.state.me.presentation.upload.status,'queued');
+  assert.equal((await upload(app,speaker)).status,409);
+  await admin.call('present',{targetId:speaker.state.me.id},409);
+  app.fixture({action:'presentation-ready',id:speaker.state.me.id});
+  await admin.call('present',{targetId:speaker.state.me.id});
+  await speaker.call('profile',{isPresenter:false,title:'',description:''},409);
+  app.fixture({action:'expire-limits'});assert.equal((await upload(app,speaker)).status,409);
+  await speaker.call('profile',{isPresenter:true,title:'Während des Vortrags geändert',description:'Aktuelle Beschreibung'});
+  assert.equal(speaker.state.livePresentation.title,'Während des Vortrags geändert');
+  assert.equal(speaker.state.me.presentation.locked,false);
+  assert.equal(speaker.state.me.presentation.uploadLocked,true);
+  const words=speaker.state.me.words;
+  const previousUpload=speaker.state.me.presentation.upload.id;
+  await viewer.call('rate',{targetId:speaker.state.me.id,scores:[8,9,10],guesses:words});
+  const ratingsBefore=app.fixture({action:'reset-inspect'}).ratings;
+  await admin.call('present',{targetId:null});await speaker.call('profile',{isPresenter:true,title:'Neu',description:'Test'});
+  assert.equal(speaker.state.me.presentation.uploadLocked,false);
+  assert.equal((await upload(app,speaker,'%PDF-1.4\nNeue Version')).status,200);
+  await speaker.call();assert.notEqual(speaker.state.me.presentation.upload.id,previousUpload);
+  assert.equal(speaker.state.me.presentation.upload.status,'queued');
+  assert.deepEqual(speaker.state.me.words,words);
+  assert.equal(app.fixture({action:'reset-inspect'}).ratings,ratingsBefore);
+  assert.equal((await request(`${app.url}/slide.php?upload=${previousUpload}&page=1`,{headers:{Cookie:speaker.cookie}})).status,404);
+  await admin.call('present',{targetId:speaker.state.me.id},409);
+  const {uploadId:newUpload}=app.fixture({action:'presentation-ready',id:speaker.state.me.id});
+  await admin.call('present',{targetId:speaker.state.me.id});await speaker.call();
+  assert.equal(speaker.state.livePresentation.uploadId,newUpload);
+  await admin.call('present',{targetId:null});
+  await speaker.call('profile',{isPresenter:false,title:'',description:''},409);
+  await admin.call('reveal',{confirmation:'AUFLÖSEN'});
+  await speaker.call('profile',{isPresenter:true,title:'Nach Auflösung',description:'Test'},409);
+  app.fixture({action:'expire-limits'});assert.equal((await upload(app,speaker)).status,409);
+  await speaker.call();assert.equal(speaker.state.me.presentation.locked,true);
+  assert.equal(speaker.state.me.presentation.uploadLocked,true);
+});
+test('Live-Folien: Besitzer steuert, Publikum nur aktuelle Folie, Revision und Vortrag schützen gegen veraltete Befehle',async t=>{
+  const {app,admin,speaker,viewer}=await prepare(t);
+  const {uploadId}=app.fixture({action:'presentation-ready',id:speaker.state.me.id});
+  const image=async(c,page,run='')=>request(`${app.url}/slide.php?upload=${uploadId}&page=${page}&run=${run}`,{headers:{Cookie:c?.cookie||''}});
+  assert.equal((await image(null,1)).status,401);assert.equal((await image(viewer,1)).status,403);assert.equal((await image(speaker,1)).status,200);
+  await admin.call('present',{targetId:speaker.state.me.id});await speaker.call();await viewer.call();
+  const live=speaker.state.livePresentation;
+  const next={runId:live.runId,revision:live.revision,slide:2};
+  assert.equal((await image(viewer,2,live.runId)).status,403);
+  const response=await image(viewer,1,live.runId);assert.equal(response.status,200);assert.match(response.headers.get('cache-control'),/no-store/);
+  await viewer.call('slide',next,403);
+  await speaker.call('slide',{...next,slide:3},422);
+  await speaker.call('slide',next);await speaker.call('slide',next,409);
+  assert.equal((await image(viewer,1,live.runId)).status,403);assert.equal((await image(viewer,2,live.runId)).status,200);
+  await admin.call('present',{targetId:null});assert.equal((await image(viewer,2,live.runId)).status,403);
+  await admin.call('present',{targetId:speaker.state.me.id});await speaker.call('slide',next,409);
+  await admin.call('reveal',{confirmation:'AUFLÖSEN'});await speaker.call('slide',{...next,revision:2},403);
+  assert.equal((await image(viewer,1,live.runId)).status,403);
+});
+test('Dateizugriffe: Pflichtkennwortwechsel und Reset entziehen Folienzugriff; keine Originaldateien im Webroot',async t=>{
+  const {app,admin,speaker}=await prepare(t);
+  const {uploadId}=app.fixture({action:'presentation-ready',id:speaker.state.me.id});
+  const url=`${app.url}/slide.php?upload=${uploadId}&page=1`;
+  for(const path of ['/storage/presentations/'+uploadId+'/source.pdf','/slide.php/anything','/upload.php/anything'])assert.equal((await request(app.url+path)).status,404);
+  const temporaryPassword='Vorlaeufiges Kennwort 2026!';
+  await admin.call('reset-user-password',{targetId:speaker.state.me.id,adminPassword:password,temporaryPassword,repeatPassword:temporaryPassword});
+  assert.equal((await request(url,{headers:{Cookie:speaker.cookie}})).status,401);
+  await speaker.call();await speaker.call('login',{name:'Vortragender',password:temporaryPassword});
+  assert.equal((await request(url,{headers:{Cookie:speaker.cookie}})).status,403);
+  await admin.call('reset',{confirmation:'ZURÜCKSETZEN',password});assert.equal((await request(url,{headers:{Cookie:admin.cookie}})).status,404);
+});

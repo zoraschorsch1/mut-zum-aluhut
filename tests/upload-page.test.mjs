@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {server,request} from './support.mjs';
+const password='Upload Seite Test 2026!';
+test('Separate Uploadseite: Authentifizierung, Rollen, Phasen und Methoden bleiben geschützt',async t=>{
+  const app=await server({seedPresentations:false});t.after(()=>app.close());
+  const page=(client,method='GET',path='/presentation-upload')=>request(app.url+path,{method,headers:{Cookie:client?.cookie||''}});
+  const anon=await page(null);assert.equal(anon.status,401);assert.ok(!(await anon.text()).includes('id="native-upload-form"'));
+  assert.equal((await page(null,'POST')).status,405);
+  const admin=app.client();await admin.call();await admin.call('setup',{name:'Zentrale',password});await admin.call('registration-pin',{registrationPin:'0427'});await admin.call('registration',{open:true});
+  assert.equal((await page(admin)).status,403);
+  const guest=app.client();await guest.call();await guest.call('register',{name:'Dateigast',password,registrationPin:'0427',isPresenter:false});
+  assert.equal((await page(guest)).status,403);
+  await guest.call('profile',{isPresenter:true,title:'Testvortrag',description:'Beschreibung'});
+  const result=await page(guest);assert.equal(result.status,200);assert.match(result.headers.get('cache-control'),/private.*no-store/);
+  const html=await result.text();assert.match(html,/id="native-deck"/);assert.match(html,/upload-page\.js/);assert.doesNotMatch(html,/src="\/?app\.js/);assert.ok(html.includes(guest.state.csrf));
+  assert.equal((await page(guest,'HEAD')).status,200);
+  for(const path of ['/app/upload_page.php','/upload_page.php','/presentation-upload/anything'])assert.equal((await page(guest,'GET',path)).status,404);
+  app.fixture({action:'election-complete'});
+  app.fixture({action:'presentation-ready',id:guest.state.me.id});await admin.call('present',{targetId:guest.state.me.id});assert.equal((await page(guest)).status,409);
+  await admin.call('present',{targetId:null});assert.equal((await page(guest)).status,200);
+  await admin.call('reveal',{confirmation:'AUFLÖSEN'});assert.equal((await page(guest)).status,409);
+  const temporaryPassword='Neues Vorlaeufiges 2026!';await admin.call('reset-user-password',{targetId:guest.state.me.id,adminPassword:password,temporaryPassword,repeatPassword:temporaryPassword});
+  assert.equal((await page(guest)).status,401);await guest.call();await guest.call('login',{name:'Dateigast',password:temporaryPassword});assert.equal((await page(guest)).status,403);
+});

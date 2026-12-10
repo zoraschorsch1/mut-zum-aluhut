@@ -1,0 +1,6 @@
+tFPDF v1.34, upstream commit 69b06444b929e0d54ffbb5efcadfe97ecbad831b
+https://github.com/Setasign/tFPDF
+Library PHP files are unmodified. License: LGPL-2.1.
+Bundled DejaVu fonts: see font/unifont/DejaVu_LICENSE.txt.
+Font metrics are generated from the four fixed bundled fonts; paths are portable.
+All assets must remain read-only for the web process, outside webroot.

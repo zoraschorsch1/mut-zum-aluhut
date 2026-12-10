@@ -1,0 +1,16 @@
+[Unit]
+Description=Mut zum Aluhut presentation conversion coordinator
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /srv/vsta/scripts/presentation-worker.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+# The coordinator needs systemd access; only the isolated transient units parse documents.
+MemoryMax=128M
+TasksMax=16
+
+[Install]
+WantedBy=multi-user.target

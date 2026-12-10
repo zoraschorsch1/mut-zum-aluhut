@@ -1,0 +1,11 @@
+{
+  "name": "mut-zum-aluhut",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Mobile Begleit-App für einen Verschwörungstheorie-Abend",
+  "scripts": {
+    "check": "node --check public/app.js",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

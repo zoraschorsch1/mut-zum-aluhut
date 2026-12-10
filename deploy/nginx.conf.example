@@ -1,0 +1,105 @@
+# Template for /etc/nginx/conf.d/vsta.conf (inside the http context).
+# Replace domain and /srv/vsta paths. Install certificates first using an
+# HTTP-only ACME bootstrap config; nginx -t must pass before activation.
+# Do not expose the PHP development server or a TCP FastCGI port.
+# Allows 100 guests on shared Wi-Fi polling the cached ceremony every 2 seconds.
+limit_req_zone $binary_remote_addr zone=vsta_ip:10m rate=120r/s;
+limit_req_zone $server_name zone=vsta_total:1m rate=160r/s;
+limit_conn_zone $binary_remote_addr zone=vsta_connections:10m;
+limit_req_zone $server_name zone=vsta_upload_rate:1m rate=1r/s;
+limit_conn_zone $server_name zone=vsta_upload_connections:1m;
+log_format vsta_minimal '$remote_addr [$time_local] "$request_method $uri" $status $body_bytes_sent';
+
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+    return 444;
+}
+server {
+    listen 80;
+    listen [::]:80;
+    server_name party.example.org;
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/lib/letsencrypt;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+    location / {
+        if ($request_method !~ ^(GET|HEAD)$) { return 426; }
+        return 308 https://party.example.org/;
+    }
+}
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    server_name _;
+    ssl_reject_handshake on;
+}
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name party.example.org;
+    root /srv/vsta/public;
+    index index.php;
+    server_tokens off;
+    autoindex off;
+    ssl_certificate /etc/letsencrypt/live/party.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/party.example.org/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384;
+    ssl_session_tickets off;
+    ssl_session_cache shared:VSTA_TLS:5m;
+    client_max_body_size 100000;
+    client_body_timeout 10s;
+    client_header_timeout 10s;
+    keepalive_timeout 15s;
+    send_timeout 15s;
+    limit_req_status 429;
+    limit_conn_status 429;
+    limit_conn vsta_connections 100;
+    access_log /var/log/nginx/vsta-access.log vsta_minimal;
+    error_log /var/log/nginx/vsta-error.log warn;
+
+    # Fixed entrypoints; no uploaded code, PATH_INFO, arbitrary PHP or source downloads.
+    location = / { rewrite ^ /index.php last; }
+    location = /docs { rewrite ^ /index.php last; }
+    location = /docs/ { rewrite ^ /index.php last; }
+    location = /presentation-upload { rewrite ^ /index.php last; }
+    location = /certificate { rewrite ^ /index.php last; }
+    location = /upload.php {
+        client_max_body_size 40m;
+        client_body_timeout 30s;
+        limit_req zone=vsta_upload_rate burst=3 nodelay;
+        limit_conn vsta_upload_connections 2;
+        try_files $uri =404;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root/upload.php;
+        fastcgi_param HTTPS on;
+        fastcgi_param HTTP_PROXY "";
+        fastcgi_pass unix:/run/php/vsta.sock;
+        fastcgi_connect_timeout 3s;
+        fastcgi_read_timeout 20s;
+        fastcgi_hide_header X-Powered-By;
+    }
+    location ~ ^/(index|api|slide)\.php$ {
+        limit_req zone=vsta_ip burst=120 nodelay;
+        limit_req zone=vsta_total burst=160 nodelay;
+        try_files $uri =404;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_param HTTPS on;
+        fastcgi_param HTTP_PROXY "";
+        fastcgi_pass unix:/run/php/vsta.sock;
+        fastcgi_connect_timeout 3s;
+        fastcgi_read_timeout 20s;
+        fastcgi_hide_header X-Powered-By;
+    }
+    location ~ ^/(app\.js|voice-recorder\.js|style\.css|upload-page\.js|upload-page\.css|icon\.svg)$ {
+        try_files $uri =404;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Cache-Control "no-cache";
+    }
+    location / { return 404; }
+}
